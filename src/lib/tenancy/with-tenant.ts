@@ -54,33 +54,39 @@ export async function withTenant<T>(
   validateUuid(userId, "user ID");
   validateUuid(tenantId, "tenant ID");
 
-  return prisma.$transaction(async (tx) => {
-    // Establish tenant context for this transaction only.
-    await tx.$queryRaw`
-      SELECT set_config(
-        'app.current_tenant_id',
-        ${tenantId},
-        true
-      )
-    `;
+  return prisma.$transaction(
+    async (tx) => {
+      // Establish tenant context for this transaction only.
+      await tx.$queryRaw`
+        SELECT set_config(
+          'app.current_tenant_id',
+          ${tenantId},
+          true
+        )
+      `;
 
-    // Verify the authenticated user's tenant membership.
-    const membership = await tx.membership.findFirst({
-      where: {
-        tenantId,
-        userId,
-      },
-      select: {
-        id: true,
-        role: true,
-      },
-    });
+      // Verify the authenticated user's tenant membership.
+      const membership = await tx.membership.findFirst({
+        where: {
+          tenantId,
+          userId,
+        },
+        select: {
+          id: true,
+          role: true,
+        },
+      });
 
-    if (!membership) {
-      throw new TenantAccessDeniedError();
-    }
+      if (!membership) {
+        throw new TenantAccessDeniedError();
+      }
 
-    // All subsequent operations remain in this transaction.
-    return callback(tx);
-  });
+      // All subsequent operations remain in this transaction.
+      return callback(tx);
+    },
+    {
+      maxWait: 15000,
+      timeout: 30000,
+    },
+  );
 }
