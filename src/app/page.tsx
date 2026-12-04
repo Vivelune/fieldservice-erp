@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
 Activity,
 ArrowDownRight,
@@ -23,9 +24,9 @@ X,
 import { useState } from "react";
 
 const navigation = [
-{ label: "Dashboard", icon: LayoutDashboard, active: true },
-{ label: "Jobs", icon: Wrench },
-{ label: "Customers", icon: Users },
+{ label: "Dashboard", icon: LayoutDashboard, href: "/" },
+{ label: "Jobs", icon: Wrench, href: "/jobs" },
+{ label: "Customers", icon: Users, href: "/customers" },
 { label: "Schedule", icon: CalendarDays },
 { label: "Invoices", icon: FileText },
 ];
@@ -179,23 +180,49 @@ onClick={() => setMenuOpen(false)}
         </p>
 
         <nav className="space-y-1">
-          {navigation.map((item) => (
-            <button
-              key={item.label}
-              onClick={() => {
-                setActivePage(item.label);
-                setMenuOpen(false);
-              }}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition ${
+          {navigation.map((item) => {
+            const className = `flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition ${
                 activePage === item.label
                   ? "bg-blue-50 text-blue-700"
                   : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-              }`}
-            >
-              <item.icon className="h-5 w-5" />
-              {item.label}
-            </button>
-          ))}
+              }`;
+            const content = (
+              <>
+                <item.icon className="h-5 w-5" />
+                {item.label}
+              </>
+            );
+
+            if (item.href) {
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  aria-current={activePage === item.label ? "page" : undefined}
+                  onClick={() => {
+                    setActivePage(item.label);
+                    setMenuOpen(false);
+                  }}
+                  className={className}
+                >
+                  {content}
+                </Link>
+              );
+            }
+
+            return (
+              <button
+                key={item.label}
+                onClick={() => {
+                  setActivePage(item.label);
+                  setMenuOpen(false);
+                }}
+                className={className}
+              >
+                {content}
+              </button>
+            );
+          })}
         </nav>
       </div>
 

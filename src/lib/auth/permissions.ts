@@ -1,8 +1,10 @@
+
 import "server-only";
 
 export type UserRole = "OWNER" | "TECHNICIAN";
 
 export type PermissionAction =
+  | "VIEW_CUSTOMERS"
   | "CREATE_CUSTOMER"
   | "UPDATE_CUSTOMER"
   | "DELETE_CUSTOMER"
@@ -24,6 +26,7 @@ export type PermissionAction =
 
 const permissions: Record<UserRole, PermissionAction[]> = {
   OWNER: [
+    "VIEW_CUSTOMERS",
     "CREATE_CUSTOMER",
     "UPDATE_CUSTOMER",
     "DELETE_CUSTOMER",
