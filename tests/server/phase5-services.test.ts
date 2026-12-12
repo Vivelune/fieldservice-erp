@@ -287,41 +287,18 @@ describe("job services", () => {
     );
   });
 
-  it("writes job.completed only after a legal, current-state transition", async () => {
-    mocks.context.role = "TECHNICIAN";
-    const completedJob = {
-      ...job,
-      status: "COMPLETED",
-      completedAt: new Date("2026-12-01T11:00:00.000Z"),
-    };
-    mocks.tx.job.findFirst
-      .mockResolvedValueOnce(job)
-      .mockResolvedValueOnce(completedJob);
-
-    await transitionJobStatus({
-      jobId: JOB_ID,
-      to: "COMPLETED",
-    });
-
-    expect(mocks.tx.job.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          id: JOB_ID,
-          tenantId: mocks.context.tenantId,
-          status: "IN_PROGRESS",
-        },
-        data: expect.objectContaining({
-          status: "COMPLETED",
-        }),
+  it("rejects generic completion without updating or emitting events", async () => {
+    await expect(
+      transitionJobStatus({
+        jobId: JOB_ID,
+        to: "COMPLETED",
       }),
+    ).rejects.toThrow(
+      "Jobs must be completed through the photo-and-notes completion workflow.",
     );
-    expect(mocks.tx.outboxEvent.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          eventType: "job.completed",
-        }),
-      }),
-    );
+
+    expect(mocks.tx.job.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.outboxEvent.create).not.toHaveBeenCalled();
   });
 
   it("prevents technicians from transitioning another technician's job", async () => {
@@ -346,13 +323,13 @@ describe("job services", () => {
     mocks.tx.job.findFirst.mockResolvedValue({
       ...job,
       assignedToId: null,
-      status: "SCHEDULED",
+      status: "COMPLETED",
     });
 
     await expect(
       transitionJobStatus({
         jobId: JOB_ID,
-        to: "COMPLETED",
+        to: "IN_PROGRESS",
       }),
     ).rejects.toThrow("Invalid job transition");
 

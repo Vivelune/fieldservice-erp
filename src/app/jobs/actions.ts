@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
 
 import { createJob } from "@/server/jobs/job-service";
+import { completeJobWithPhotos } from "@/server/jobs/job-completion-service";
 import { transitionJobStatus } from "@/server/jobs/job-transition-service";
 
 type ActionResult = {
@@ -76,6 +77,35 @@ export async function createJobAction(
         error instanceof Error
           ? error.message
           : "Something went wrong. Please try again.",
+    };
+  }
+}
+
+export async function completeJobAction(input: unknown) {
+  try {
+    const job = await completeJobWithPhotos(input);
+
+    revalidatePath("/jobs");
+    revalidatePath(`/jobs/${job.id}`);
+
+    return {
+      success: true,
+      message: "Job completed successfully.",
+    };
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return {
+        success: false,
+        message: error.issues[0]?.message ?? "Invalid completion details.",
+      };
+    }
+
+    return {
+      success: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : "Unable to complete this job.",
     };
   }
 }

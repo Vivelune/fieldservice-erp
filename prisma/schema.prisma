@@ -64,6 +64,12 @@ enum OutboxStatus {
   FAILED
 }
 
+enum JobPhotoUploadReservationStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+}
+
 // -----------------------------------------------------
 // TENANT
 // A tenant represents a company using the ERP.
@@ -179,6 +185,7 @@ model Membership {
 
   assignedJobs Job[] @relation("JobAssignee")
   invitations  Invitation[] @relation("InvitationInviter")
+  photoUploadReservations JobPhotoUploadReservation[]
 
   @@unique([tenantId, userId])
   @@unique([tenantId, id])
@@ -270,6 +277,7 @@ model Job {
   assignedTo Membership? @relation("JobAssignee", fields: [tenantId, assignedToId], references: [tenantId, id], onDelete: Restrict)
 
   photos  JobPhoto[]
+  photoUploadReservations JobPhotoUploadReservation[]
   invoice Invoice?
 
   @@unique([tenantId, id])
@@ -301,6 +309,29 @@ model JobPhoto {
 
   @@index([tenantId, jobId])
   @@map("job_photos")
+}
+
+model JobPhotoUploadReservation {
+  id          String                          @id @default(uuid()) @db.Uuid
+  tenantId    String                          @map("tenant_id") @db.Uuid
+  jobId       String                          @map("job_id") @db.Uuid
+  userId      String                          @map("user_id") @db.Uuid
+  storageKey  String                          @unique @map("storage_key") @db.VarChar(500)
+  fileName    String                          @map("file_name") @db.VarChar(255)
+  contentType String                          @map("content_type") @db.VarChar(100)
+  sizeBytes   BigInt                          @map("size_bytes")
+  expiresAt   DateTime                        @map("expires_at") @db.Timestamptz(6)
+  status      JobPhotoUploadReservationStatus @default(PENDING)
+  confirmedAt DateTime?                       @map("confirmed_at") @db.Timestamptz(6)
+  createdAt   DateTime                        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime                        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  job        Job        @relation(fields: [tenantId, jobId], references: [tenantId, id], onDelete: Cascade)
+  membership Membership @relation(fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@index([tenantId, jobId, status, expiresAt])
+  @@index([tenantId, userId, status])
+  @@map("job_photo_upload_reservations")
 }
 
 // -----------------------------------------------------

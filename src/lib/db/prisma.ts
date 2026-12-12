@@ -7,13 +7,7 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
 
-function createPrismaClient(): PrismaClient {
-  const connectionString = process.env.DATABASE_URL;
-
-  if (!connectionString) {
-    throw new Error("DATABASE_URL is missing from environment variables.");
-  }
-
+export function createPrismaClient(connectionString: string): PrismaClient {
   const adapter = new PrismaPg({
     connectionString,
   });
@@ -23,8 +17,14 @@ function createPrismaClient(): PrismaClient {
   });
 }
 
+const databaseUrl = process.env.DATABASE_URL;
+
+if (!databaseUrl) {
+  throw new Error("DATABASE_URL is missing from environment variables.");
+}
+
 export const prisma =
-  globalForPrisma.prisma ?? createPrismaClient();
+  globalForPrisma.prisma ?? createPrismaClient(databaseUrl);
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;

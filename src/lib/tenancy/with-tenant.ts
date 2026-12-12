@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 /**
  * Transaction client used by tenant-scoped operations.
@@ -50,11 +50,12 @@ export async function withTenant<T>(
   userId: string,
   tenantId: string,
   callback: (tx: TenantTransaction) => Promise<T>,
+  client: PrismaClient = prisma,
 ): Promise<T> {
   validateUuid(userId, "user ID");
   validateUuid(tenantId, "tenant ID");
 
-  return prisma.$transaction(
+  return client.$transaction(
     async (tx) => {
       // Establish tenant context for this transaction only.
       await tx.$queryRaw`
