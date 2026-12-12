@@ -149,17 +149,27 @@ Open [http://localhost:3000](http://localhost:3000) to view the local developmen
 | Command | Purpose |
 |---|---|
 | `pnpm dev` | Start the Next.js development server |
+| `pnpm test` | Run unit and integration tests |
+| `pnpm typecheck` | Run the TypeScript compiler |
 | `pnpm lint` | Run ESLint |
 | `pnpm build` | Create a production build |
 | `pnpm start` | Serve a production build (run `pnpm build` first) |
 
-Prisma migration and test commands are not currently defined in `package.json`.
-
 ## Testing Strategy
 
-The design targets Vitest and Playwright, with coverage for money calculations, tenant isolation, and an end-to-end workflow. These tools and tests are not currently present in the repository, and no `pnpm test` script is available. Until a test suite is added, run `pnpm lint` and `pnpm build` to check the existing application.
+Run the Vitest suite with `pnpm test`. It includes unit tests and PostgreSQL
+row-level-security integration tests; the latter require the development-only
+connection configuration below.
 
-When tests are introduced, prioritize deterministic unit tests for domain and money logic, integration tests for database and tenant boundaries, and browser-level coverage of the primary customer-to-payment workflow.
+### PostgreSQL RLS integration tests
+
+For development, set `RLS_TEST_DATABASE=dev` and ensure `DATABASE_URL`
+authenticates as `fieldservice_app`. Alternatively, set
+`RLS_TEST_DATABASE_URL` to a separate development connection for that role;
+it takes precedence over `DATABASE_URL`. The test verifies the role does not
+bypass RLS or have superuser privileges. `DIRECT_URL` and database-owner
+connections are never used. Keep connection URLs in the local `.env`; do not
+commit them.
 
 ## Documentation
 
@@ -173,8 +183,8 @@ These documents currently contain brief placeholders; they should be expanded as
 
 1. Install dependencies and create a local `.env` as described above.
 2. Make changes in the relevant `src/` area, keeping the design constraints and deliberate out-of-scope items in this README in mind.
-3. Run `pnpm lint` and `pnpm build` before submitting changes.
-4. Add and run focused tests when test infrastructure is introduced, and update relevant documentation when behavior or architecture changes.
+3. Run focused tests, `pnpm typecheck`, `pnpm lint`, and `pnpm build` before submitting changes.
+4. Update relevant documentation when behavior or architecture changes.
 
 Do not treat planned integrations as available until their implementation and configuration are added.
 

@@ -54,6 +54,12 @@ export async function transitionJobStatus(input: unknown) {
       }
     }
 
+    if (to === "COMPLETED") {
+      throw new Error(
+        "Jobs must be completed through the photo-and-notes completion workflow.",
+      );
+    }
+
     const transition = transitionJob(job, to);
 
     const updated = await tx.job.updateMany({

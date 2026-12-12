@@ -18,6 +18,14 @@ const updateJobStatusSchema = z.object({
 export async function updateJobStatus(input: unknown) {
   const data = updateJobStatusSchema.parse(input);
 
+  // Job completion must use the dedicated workflow
+  // that verifies completion notes and uploaded photos.
+  if (data.status === "COMPLETED") {
+    throw new Error(
+      "Jobs must be completed through the photo-and-notes completion workflow.",
+    );
+  }
+
   return transitionJobStatus({
     jobId: data.jobId,
     to: data.status,

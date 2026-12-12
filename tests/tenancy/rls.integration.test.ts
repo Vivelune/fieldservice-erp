@@ -8,10 +8,12 @@ import {
   it,
 } from "vitest";
 
-import { prisma } from "@/lib/db/prisma";
+import type { PrismaClient } from "@/generated/prisma/client";
+import { createPrismaClient } from "@/lib/db/prisma";
 
 import {
   withTenant,
+  type TenantTransaction,
 } from "@/lib/tenancy/with-tenant";
 
 // --------------------------------------------------
@@ -37,6 +39,26 @@ const TENANT_B_OWNER_ID =
 const TENANT_B_CUSTOMER_ID =
   "b3000000-0000-4000-8000-000000000001";
 
+let rlsTestPrisma: PrismaClient | null = null;
+
+function getRlsTestPrisma() {
+  if (!rlsTestPrisma) {
+    throw new Error(
+      "The RLS test database client has not been initialized.",
+    );
+  }
+
+  return rlsTestPrisma;
+}
+
+function withRlsTenant<T>(
+  userId: string,
+  tenantId: string,
+  callback: (tx: TenantTransaction) => Promise<T>,
+) {
+  return withTenant(userId, tenantId, callback, getRlsTestPrisma());
+}
+
 // --------------------------------------------------
 // DATABASE SAFETY
 // Never run these tests against production.
@@ -49,7 +71,18 @@ beforeAll(async () => {
     );
   }
 
-  const role = await prisma.$queryRaw<
+  const connectionString =
+    process.env.RLS_TEST_DATABASE_URL ?? process.env.DATABASE_URL;
+
+  if (!connectionString) {
+    throw new Error(
+      "RLS integration tests require a development connection for fieldservice_app. Set RLS_TEST_DATABASE_URL or configure DATABASE_URL with that role; DIRECT_URL is never used.",
+    );
+  }
+
+  rlsTestPrisma = createPrismaClient(connectionString);
+
+  const role = await getRlsTestPrisma().$queryRaw<
     {
       current_user: string;
       rolbypassrls: boolean;
@@ -73,7 +106,7 @@ beforeAll(async () => {
   expect(role[0].rolsuper).toBe(false);
 
   // Confirm Tenant A's seeded membership and customer.
-  const tenantACustomer = await withTenant(
+  const tenantACustomer = await withRlsTenant(
     TENANT_A_OWNER_ID,
     TENANT_A_ID,
     async (tx) => {
@@ -88,7 +121,7 @@ beforeAll(async () => {
   expect(tenantACustomer).not.toBeNull();
 
   // Confirm Tenant B's seeded membership and customer.
-  const tenantBCustomer = await withTenant(
+  const tenantBCustomer = await withRlsTenant(
     TENANT_B_OWNER_ID,
     TENANT_B_ID,
     async (tx) => {
@@ -108,7 +141,7 @@ beforeAll(async () => {
 // --------------------------------------------------
 
 afterAll(async () => {
-  await prisma.$disconnect();
+  await rlsTestPrisma?.$disconnect();
 });
 
 // --------------------------------------------------
@@ -117,7 +150,7 @@ afterAll(async () => {
 
 describe("PostgreSQL Row-Level Security", () => {
   it("allows Tenant A to access its own customer", async () => {
-    const customer = await withTenant(
+    const customer = await withRlsTenant(
       TENANT_A_OWNER_ID,
       TENANT_A_ID,
       async (tx) => {
@@ -139,7 +172,7 @@ describe("PostgreSQL Row-Level Security", () => {
   });
 
   it("prevents Tenant A from reading Tenant B's customer by exact ID", async () => {
-    const customers = await withTenant(
+    const customers = await withRlsTenant(
       TENANT_A_OWNER_ID,
       TENANT_A_ID,
       async (tx) => {
@@ -155,7 +188,7 @@ describe("PostgreSQL Row-Level Security", () => {
   });
 
   it("allows Tenant B to access its own customer", async () => {
-    const customer = await withTenant(
+    const customer = await withRlsTenant(
       TENANT_B_OWNER_ID,
       TENANT_B_ID,
       async (tx) => {
@@ -178,7 +211,7 @@ describe("PostgreSQL Row-Level Security", () => {
 
   it("rejects an insert using another tenant's ID", async () => {
     await expect(
-      withTenant(
+      withRlsTenant(
         TENANT_A_OWNER_ID,
         TENANT_A_ID,
         async (tx) => {
@@ -203,13 +236,13 @@ describe("PostgreSQL Row-Level Security", () => {
   });
 
   it("returns no tenant records when no tenant context is set", async () => {
-    const customers = await prisma.customer.findMany();
+    const customers = await getRlsTestPrisma().customer.findMany();
 
     expect(customers).toHaveLength(0);
   });
 
   it("does not retain tenant context after a transaction finishes", async () => {
-    const customer = await withTenant(
+    const customer = await withRlsTenant(
       TENANT_A_OWNER_ID,
       TENANT_A_ID,
       async (tx) => {
@@ -225,7 +258,7 @@ describe("PostgreSQL Row-Level Security", () => {
 
     // This query runs outside the completed tenant transaction.
     const customersAfterTransaction =
-      await prisma.customer.findMany();
+      await getRlsTestPrisma().customer.findMany();
 
     expect(customersAfterTransaction).toHaveLength(0);
   });

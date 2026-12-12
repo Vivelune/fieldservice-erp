@@ -19,7 +19,7 @@ type Props = {
 
 const nextStatuses: Record<JobStatus, JobStatus[]> = {
   SCHEDULED: ["IN_PROGRESS", "CANCELLED"],
-  IN_PROGRESS: ["COMPLETED", "CANCELLED"],
+  IN_PROGRESS: ["CANCELLED"],
   COMPLETED: [],
   CANCELLED: [],
 };

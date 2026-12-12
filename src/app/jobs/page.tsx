@@ -220,9 +220,12 @@ export default async function JobsPage({
                   className="hover:bg-muted/30"
                 >
                   <td className="px-4 py-3">
-                    <div className="font-medium">
+                    <Link
+                      href={`/jobs/${job.id}`}
+                      className="font-medium underline-offset-4 hover:underline"
+                    >
                       {job.title}
-                    </div>
+                    </Link>
 
                     <div className="mt-1 max-w-xs truncate text-xs text-muted-foreground">
                       {job.description}

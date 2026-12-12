@@ -152,6 +152,29 @@ WITH CHECK (
     )::uuid
 );
 
+-- 5a. JOB PHOTO UPLOAD RESERVATIONS
+ALTER TABLE job_photo_upload_reservations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE job_photo_upload_reservations FORCE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS tenant_isolation_job_photo_upload_reservations
+ON job_photo_upload_reservations;
+
+CREATE POLICY tenant_isolation_job_photo_upload_reservations
+ON job_photo_upload_reservations
+FOR ALL
+USING (
+    tenant_id = NULLIF(
+        current_setting('app.current_tenant_id', true),
+        ''
+    )::uuid
+)
+WITH CHECK (
+    tenant_id = NULLIF(
+        current_setting('app.current_tenant_id', true),
+        ''
+    )::uuid
+);
+
 
 -- 6. INVOICES
 ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
