@@ -345,7 +345,10 @@ export default function JobCompletionWorkflow({
   }
 
   return (
-    <section className="space-y-6 rounded-xl border bg-card p-5">
+    <section
+      id="complete-job"
+      className="scroll-mt-24 space-y-6 rounded-xl border bg-card p-5"
+    >
       <div>
         <h2 className="text-lg font-semibold">Complete this job</h2>
         <p className="mt-1 text-sm text-muted-foreground">

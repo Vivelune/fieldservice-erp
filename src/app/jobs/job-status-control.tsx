@@ -19,7 +19,7 @@ type Props = {
 
 const nextStatuses: Record<JobStatus, JobStatus[]> = {
   SCHEDULED: ["IN_PROGRESS", "CANCELLED"],
-  IN_PROGRESS: ["CANCELLED"],
+  IN_PROGRESS: ["COMPLETED", "CANCELLED"],
   COMPLETED: [],
   CANCELLED: [],
 };
@@ -34,6 +34,12 @@ export default function JobStatusControl({
 
   function updateStatus(nextStatus: JobStatus) {
     setMessage("");
+
+    if (nextStatus === "COMPLETED") {
+      setMessage("Opening the completion workflow...");
+      router.push(`/jobs/${jobId}#complete-job`);
+      return;
+    }
 
     startTransition(async () => {
       const result = await transitionJobAction({

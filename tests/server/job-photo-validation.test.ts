@@ -78,6 +78,19 @@ describe("job photo image validation", () => {
     ).rejects.toThrow("reserved content type");
   });
 
+  it("allows missing storage MIME metadata when image bytes are valid", async () => {
+    const bytes = await createImage("jpeg");
+
+    await expect(
+      validateJobPhotoBlob(
+        new Blob([bytes]),
+        bytes.length,
+        "image/jpeg",
+        undefined,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
   it("rejects a blob exceeding the 5 MB limit before decoding", async () => {
     const oversized = new Blob([new Uint8Array(5 * 1024 * 1024 + 1)]);
 

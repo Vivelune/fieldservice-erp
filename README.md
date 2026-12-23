@@ -77,10 +77,13 @@ flowchart LR
     App --> Domain[Domain services]
     Domain --> DB[(Neon Postgres<br/>tenant_id and RLS)]
     Domain --> Outbox[(Transactional outbox)]
-    Outbox --> Queue[BullMQ workers]
-    Queue --> Redis[(Redis)]
-    Queue --> Stripe[Stripe]
-    Queue --> Storage[Cloudflare R2 or S3]
+    Outbox --> Internal[Authenticated outbox claim API]
+    Internal --> Relay[Separate Node.js worker<br/>Railway / Render / Fly.io]
+    Relay --> Queue[BullMQ invoice PDF queue]
+    Queue --> Redis[(Local Docker Redis<br/>Production Upstash)]
+    Queue --> Renderer[Playwright PDF renderer]
+    Renderer --> Storage[(Private Cloudflare R2 / S3)]
+    App -->|short-lived signed download URL| Storage
     App --> Extraction[AI work-order extraction]
     Extraction --> OpenAI[OpenAI]
     Extraction -. instrumentation .-> Observability[Sibling observability platform]
@@ -88,7 +91,11 @@ flowchart LR
 
 ### Current implementation status
 
-The product scope and stack described above are design intent, not a feature-completion claim. The checked-in application is currently a Next.js scaffold. The Prisma schema defines the PostgreSQL datasource but no application models; the `tests/` directory is empty, and there is no test script or deployment configuration in the package. Several integrations named in the design table are not yet represented by package dependencies or configured services.
+Phase 7 includes tenant-scoped invoice creation, server-side integer-cent
+calculations, a transactional outbox relay, and a separate PDF worker. The
+worker is intentionally not hosted as a long-lived process on Vercel. Redis,
+R2 credentials, and the worker deployment must be configured in each target
+environment; invoice-ready email delivery remains cut scope.
 
 ## Project Structure
 
