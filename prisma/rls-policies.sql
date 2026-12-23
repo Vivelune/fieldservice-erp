@@ -287,8 +287,12 @@ WITH CHECK (
 -- Better Auth authentication records. These need a deliberate
 -- authentication access model.
 --
--- stripe_events:
--- Trusted webhook processing only.
+---- payment_webhook_events:
+-- Global payment webhook inbox.
+-- Contains notifications from trusted payment providers.
+-- Access must be restricted to trusted server-side webhook
+-- processing. Ordinary tenant users must not access this table.
+-- Tenant association is established after webhook verification.
 --
 -- These tables are intentionally not assigned the tenant
 -- policies above.

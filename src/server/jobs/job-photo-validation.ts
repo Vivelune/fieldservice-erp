@@ -34,7 +34,10 @@ export async function validateJobPhotoBlob(
     throw new Error("The uploaded photo does not match its reserved file size.");
   }
 
-  if (storageContentType !== expectedContentType) {
+  if (
+    storageContentType &&
+    storageContentType !== expectedContentType
+  ) {
     throw new Error(
       "The uploaded photo does not match its reserved content type.",
     );

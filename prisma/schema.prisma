@@ -40,8 +40,17 @@ enum JobPriority {
 enum InvoiceStatus {
   DRAFT
   SENT
+  PARTIALLY_PAID
   PAID
   VOID
+}
+
+enum InvoicePdfStatus {
+  NOT_REQUESTED
+  PENDING
+  GENERATING
+  GENERATED
+  FAILED
 }
 
 enum LineItemType {
@@ -55,6 +64,23 @@ enum PaymentStatus {
   SUCCEEDED
   FAILED
   REFUNDED
+}
+
+enum PaymentProvider {
+  PAWAPAY
+  CASH
+  BANK_TRANSFER
+  OTHER
+
+  // Legacy provider retained for historical records only.
+  STRIPE
+}
+
+enum PaymentWebhookStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
 }
 
 enum OutboxStatus {
@@ -82,14 +108,14 @@ model Tenant {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  memberships  Membership[]
-  invitations  Invitation[]
-  customers    Customer[]
-  jobs         Job[]
-  invoices     Invoice[]
-  payments     Payment[]
-  stripeEvents StripeEvent[]
-  outboxEvents OutboxEvent[]
+  memberships          Membership[]
+  invitations          Invitation[]
+  customers            Customer[]
+  jobs                 Job[]
+  invoices             Invoice[]
+  payments             Payment[]
+  paymentWebhookEvents PaymentWebhookEvent[]
+  outboxEvents         OutboxEvent[]
 
   @@map("tenants")
 }
@@ -115,8 +141,6 @@ model User {
 
   @@map("users")
 }
-
-
 
 model Session {
   id        String   @id @default(uuid()) @db.Uuid
@@ -183,8 +207,8 @@ model Membership {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  assignedJobs Job[] @relation("JobAssignee")
-  invitations  Invitation[] @relation("InvitationInviter")
+  assignedJobs            Job[]                       @relation("JobAssignee")
+  invitations             Invitation[]                @relation("InvitationInviter")
   photoUploadReservations JobPhotoUploadReservation[]
 
   @@unique([tenantId, userId])
@@ -276,9 +300,9 @@ model Job {
   customer   Customer    @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
   assignedTo Membership? @relation("JobAssignee", fields: [tenantId, assignedToId], references: [tenantId, id], onDelete: Restrict)
 
-  photos  JobPhoto[]
+  photos                  JobPhoto[]
   photoUploadReservations JobPhotoUploadReservation[]
-  invoice Invoice?
+  invoice                 Invoice?
 
   @@unique([tenantId, id])
   @@index([tenantId, status])
@@ -340,23 +364,26 @@ model JobPhotoUploadReservation {
 // -----------------------------------------------------
 
 model Invoice {
-  id            String        @id @default(uuid()) @db.Uuid
-  tenantId      String        @map("tenant_id") @db.Uuid
-  customerId    String        @map("customer_id") @db.Uuid
-  jobId         String        @map("job_id") @db.Uuid
-  invoiceNumber String        @map("invoice_number") @db.VarChar(50)
-  status        InvoiceStatus @default(DRAFT)
-  currency      String        @default("USD") @db.VarChar(3)
-  subtotalCents BigInt        @map("subtotal_cents")
-  taxRateBps    Int           @map("tax_rate_bps")
-  taxCents      BigInt        @map("tax_cents")
-  totalCents    BigInt        @map("total_cents")
-  issuedAt      DateTime?     @map("issued_at") @db.Timestamptz(6)
-  dueAt         DateTime?     @map("due_at") @db.Timestamptz(6)
-  paidAt        DateTime?     @map("paid_at") @db.Timestamptz(6)
-  voidedAt      DateTime?     @map("voided_at") @db.Timestamptz(6)
-  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             String           @id @default(uuid()) @db.Uuid
+  tenantId       String           @map("tenant_id") @db.Uuid
+  customerId     String           @map("customer_id") @db.Uuid
+  jobId          String           @map("job_id") @db.Uuid
+  invoiceNumber  String           @map("invoice_number") @db.VarChar(50)
+  status         InvoiceStatus    @default(DRAFT)
+  currency       String           @default("USD") @db.VarChar(3)
+  subtotalCents  BigInt           @map("subtotal_cents")
+  taxRateBps     Int              @map("tax_rate_bps")
+  taxCents       BigInt           @map("tax_cents")
+  totalCents     BigInt           @map("total_cents")
+  issuedAt       DateTime?        @map("issued_at") @db.Timestamptz(6)
+  dueAt          DateTime?        @map("due_at") @db.Timestamptz(6)
+  paidAt         DateTime?        @map("paid_at") @db.Timestamptz(6)
+  voidedAt       DateTime?        @map("voided_at") @db.Timestamptz(6)
+  pdfStatus      InvoicePdfStatus @default(NOT_REQUESTED) @map("pdf_status")
+  pdfStorageKey  String?          @map("pdf_storage_key") @db.VarChar(500)
+  pdfGeneratedAt DateTime?        @map("pdf_generated_at") @db.Timestamptz(6)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
@@ -370,6 +397,7 @@ model Invoice {
   @@unique([tenantId, jobId])
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
+  @@index([tenantId, pdfStatus])
   @@map("invoices")
 }
 
@@ -415,23 +443,33 @@ model InvoiceLineItem {
 // -----------------------------------------------------
 
 model Payment {
-  id                      String        @id @default(uuid()) @db.Uuid
-  tenantId                String        @map("tenant_id") @db.Uuid
-  invoiceId               String        @map("invoice_id") @db.Uuid
-  amountCents             BigInt        @map("amount_cents")
-  currency                String        @default("USD") @db.VarChar(3)
-  status                  PaymentStatus @default(PENDING)
-  stripeCheckoutSessionId String?       @unique @map("stripe_checkout_session_id") @db.VarChar(255)
-  stripePaymentIntentId   String?       @unique @map("stripe_payment_intent_id") @db.VarChar(255)
-  paidAt                  DateTime?     @map("paid_at") @db.Timestamptz(6)
-  createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id        String @id @default(uuid()) @db.Uuid
+  tenantId  String @map("tenant_id") @db.Uuid
+  invoiceId String @map("invoice_id") @db.Uuid
+
+  amountCents BigInt          @map("amount_cents")
+  currency    String          @default("USD") @db.VarChar(3)
+  status      PaymentStatus   @default(PENDING)
+  provider    PaymentProvider
+
+  providerReference     String? @map("provider_reference") @db.VarChar(255)
+  providerTransactionId String? @map("provider_transaction_id") @db.VarChar(255)
+  checkoutUrl           String? @map("checkout_url") @db.VarChar(1000)
+
+  failureCode    String? @map("failure_code") @db.VarChar(100)
+  failureMessage String? @map("failure_message") @db.VarChar(500)
+
+  paidAt    DateTime? @map("paid_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   invoice Invoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
 
+  @@unique([provider, providerReference])
   @@index([tenantId, invoiceId])
   @@index([tenantId, status])
+  @@index([providerTransactionId])
   @@map("payments")
 }
 
@@ -442,20 +480,29 @@ model Payment {
 // Access must be restricted to trusted webhook workers.
 // -----------------------------------------------------
 
-model StripeEvent {
-  id          String    @id @default(uuid()) @db.Uuid
-  eventId     String    @unique @map("event_id") @db.VarChar(255)
-  eventType   String    @map("event_type") @db.VarChar(150)
+model PaymentWebhookEvent {
+  id              String          @id @default(uuid()) @db.Uuid
+  provider        PaymentProvider
+  providerEventId String          @map("provider_event_id") @db.VarChar(255)
+  eventType       String          @map("event_type") @db.VarChar(150)
+
+  payload Json
+  status  PaymentWebhookStatus @default(PENDING)
+
   tenantId    String?   @map("tenant_id") @db.Uuid
   processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error") @db.VarChar(1000)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
+  @@unique([provider, providerEventId])
+  @@index([status, createdAt])
   @@index([tenantId])
-  @@index([processedAt])
-  @@map("stripe_events")
+  @@map("payment_webhook_events")
 }
 
 // -----------------------------------------------------

@@ -35,16 +35,13 @@ function validateUuid(value: string, field: string): void {
  * tenant-specific transaction.
  *
  * Security sequence:
- *
- * 1. Validate the user and tenant UUIDs.
+ * 1. Validate user and tenant UUIDs.
  * 2. Start a database transaction.
  * 3. Set transaction-local tenant context.
  * 4. Verify user membership.
- * 5. Execute the callback using the same transaction.
+ * 5. Execute callback using the same transaction.
  *
- * IMPORTANT:
  * All tenant-owned queries inside the callback must use tx.
- * Never use the global prisma client inside the callback.
  */
 export async function withTenant<T>(
   userId: string,
@@ -57,7 +54,6 @@ export async function withTenant<T>(
 
   return client.$transaction(
     async (tx) => {
-      // Establish tenant context for this transaction only.
       await tx.$queryRaw`
         SELECT set_config(
           'app.current_tenant_id',
@@ -66,7 +62,6 @@ export async function withTenant<T>(
         )
       `;
 
-      // Verify the authenticated user's tenant membership.
       const membership = await tx.membership.findFirst({
         where: {
           tenantId,
@@ -82,7 +77,45 @@ export async function withTenant<T>(
         throw new TenantAccessDeniedError();
       }
 
-      // All subsequent operations remain in this transaction.
+      return callback(tx);
+    },
+    {
+      maxWait: 15000,
+      timeout: 30000,
+    },
+  );
+}
+
+/**
+ * Executes trusted background-worker operations inside
+ * a tenant-specific database transaction.
+ *
+ * IMPORTANT:
+ * This function does not verify user membership.
+ *
+ * Only use after authenticating a trusted internal service,
+ * such as the invoice PDF worker.
+ *
+ * Never expose this function through a public API without
+ * internal-worker authentication.
+ */
+export async function withSystemTenant<T>(
+  tenantId: string,
+  callback: (tx: TenantTransaction) => Promise<T>,
+  client: PrismaClient = prisma,
+): Promise<T> {
+  validateUuid(tenantId, "tenant ID");
+
+  return client.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`
+        SELECT set_config(
+          'app.current_tenant_id',
+          ${tenantId},
+          true
+        )
+      `;
+
       return callback(tx);
     },
     {

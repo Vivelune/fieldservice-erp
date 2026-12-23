@@ -7,3 +7,5 @@ allowBuilds:
 permissions:
   '@tanstack/react-table':
     skills: false
+  msgpackr-extract:
+    build: false
